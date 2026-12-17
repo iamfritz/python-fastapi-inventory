@@ -27,6 +27,8 @@ from app.schemas.auth import (
     LoginRequest,
     AuthUserResponse,
     TokenResponse,
+    ChangePasswordRequest,
+    ChangePasswordResponse,    
     ProfileUpdate, AuthUserResponse
 )
 
@@ -221,3 +223,35 @@ def update_profile(
     service: AuthService = Depends(get_auth_service)
 ):
     return service.update_profile(current_user, data)
+
+
+@router.patch(
+    "/change-password",
+    response_model=ChangePasswordResponse,
+    status_code=200
+)
+def change_password(
+    data: ChangePasswordRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service)
+):
+
+    service.change_password(current_user, data)
+
+    response.delete_cookie(
+        key="refresh_token",
+        path=f"{settings.API_PREFIX}/auth",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax"
+    )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return {
+        "message": (
+            "Password changed successfully. "
+            "Please log in again."
+        )
+    }

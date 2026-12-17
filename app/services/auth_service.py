@@ -4,9 +4,9 @@ from datetime import timedelta
 import jwt
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.models.user import User
 from app.models.refresh_token import RefreshToken
@@ -16,6 +16,9 @@ from app.schemas.auth import (
     LoginRequest,
     ProfileUpdate
 )
+
+from app.schemas.auth import ChangePasswordRequest
+
 
 from app.core.config import settings
 
@@ -277,3 +280,83 @@ class AuthService:
         self.db.refresh(user)
 
         return user
+
+    def change_password(
+        self,
+        user: User,
+        data: ChangePasswordRequest
+    ) -> None:
+
+        # Lock the user record during the password update
+        statement = (
+            select(User)
+            .where(User.id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        try:
+            current_user = self.db.scalars(
+                statement
+            ).first()
+
+            if not current_user or not current_user.is_active:
+                raise HTTPException(
+                    status_code=401,
+                    detail="User is unavailable"
+                )
+
+            # Verify current password
+            if (
+                not current_user.password_hash
+                or not verify_password(
+                    data.current_password,
+                    current_user.password_hash
+                )
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Current password is incorrect"
+                )
+
+            # Prevent reuse of current password
+            if verify_password(
+                data.new_password,
+                current_user.password_hash
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="New password must be different"
+                )
+
+            # Hash and update password
+            current_user.password_hash = hash_password(
+                data.new_password
+            )
+
+            # Revoke all active refresh tokens
+            revoke_statement = (
+                update(RefreshToken)
+                .where(
+                    RefreshToken.user_id == current_user.id,
+                    RefreshToken.revoked_at.is_(None)
+                )
+                .values(revoked_at=utc_now())
+            )
+
+            self.db.execute(revoke_statement)
+
+            # Commit password and token updates together
+            self.db.commit()
+
+        except HTTPException:
+            self.db.rollback()
+            raise
+
+        except SQLAlchemyError:
+            self.db.rollback()
+
+            raise HTTPException(
+                status_code=500,
+                detail="Unable to change password"
+            )    

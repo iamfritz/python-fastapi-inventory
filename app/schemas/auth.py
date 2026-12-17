@@ -8,7 +8,6 @@ from pydantic import (
     ConfigDict
 )
 
-
 class RegisterRequest(BaseModel):
 
     name: str = Field(
@@ -68,3 +67,21 @@ class ProfileUpdate(BaseModel):
     )
 
     email: Optional[EmailStr] = None
+
+
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(
+        min_length=1,
+        max_length=128
+    )
+
+    new_password: str = Field(
+        min_length=12,
+        max_length=128
+    )
+
+
+class ChangePasswordResponse(BaseModel):
+    message: str
