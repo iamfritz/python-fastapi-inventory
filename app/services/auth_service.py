@@ -13,7 +13,8 @@ from app.models.refresh_token import RefreshToken
 
 from app.schemas.auth import (
     RegisterRequest,
-    LoginRequest
+    LoginRequest,
+    ProfileUpdate
 )
 
 from app.core.config import settings
@@ -222,3 +223,57 @@ class AuthService:
             record.revoked_at = utc_now()
 
         self.db.commit()
+
+    def update_profile(
+        self,
+        user: User,
+        data: ProfileUpdate
+    ) -> User:
+
+        updates = data.model_dump(exclude_unset=True)
+
+        for field, value in updates.items():
+            if value is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{field} cannot be null"
+                )
+
+        if "name" in updates:
+            updates["name"] = updates["name"].strip()
+
+            if len(updates["name"]) < 2:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Name is too short"
+                )
+
+        if "email" in updates:
+            updates["email"] = updates["email"].lower()
+
+            existing_user = self.get_user_by_email(
+                updates["email"]
+            )
+
+            if existing_user and existing_user.id != user.id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Email already registered"
+                )
+
+        for field, value in updates.items():
+            setattr(user, field, value)
+
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+
+            raise HTTPException(
+                status_code=409,
+                detail="Unable to update profile"
+            )
+
+        self.db.refresh(user)
+
+        return user

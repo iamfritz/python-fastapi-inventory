@@ -26,7 +26,8 @@ from app.schemas.auth import (
     RegisterRequest,
     LoginRequest,
     AuthUserResponse,
-    TokenResponse
+    TokenResponse,
+    ProfileUpdate, AuthUserResponse
 )
 
 
@@ -207,3 +208,16 @@ def logout(
     return {
         "message": "Successfully logged out"
     }
+
+
+@router.patch(
+    "/me",
+    response_model=AuthUserResponse,
+    status_code=200
+)
+def update_profile(
+    data: ProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service)
+):
+    return service.update_profile(current_user, data)

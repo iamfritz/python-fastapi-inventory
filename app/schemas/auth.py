@@ -1,4 +1,6 @@
 
+from typing import Optional
+
 from pydantic import (
     BaseModel,
     EmailStr,
@@ -55,3 +57,14 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: AuthUserResponse
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Optional[str] = Field(
+        default=None,
+        min_length=2,
+        max_length=100
+    )
+
+    email: Optional[EmailStr] = None
