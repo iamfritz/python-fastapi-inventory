@@ -1,6 +1,9 @@
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, HTTPException
 from sqlalchemy.orm import Session
+
+from app.dependencies import get_current_user
+from app.models.user import User
 
 from app.dependencies import get_db
 from app.schemas.user import (
@@ -68,8 +71,14 @@ def patch_user(
 @router.delete("/{user_id}", status_code=204)
 def delete_user(
     user_id: int,
-    service: UserService = Depends(get_user_service)
+    service: UserService = Depends(get_user_service),
+    current_user: User = Depends(get_current_user),
 ):
-    service.delete(user_id)
+    # Prevent deletion of the logged-in user
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot delete your own account",
+        )
 
-    return Response(status_code=204)
+    service.delete(user_id)
